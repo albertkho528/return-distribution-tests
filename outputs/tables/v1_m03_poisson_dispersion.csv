@@ -1,0 +1,2 @@
+cutoff_abs_ret,n_periods,total_extremes,mean_lambda_hat,sample_variance,dispersion_index_var_over_mean,chi2_dispersion_stat,df,two_sided_p_value,reject_h0
+0.05,96,327,3.40625,9.75953947368421,2.865185900531144,272.1926605504587,95,1.0535791179668938e-18,True

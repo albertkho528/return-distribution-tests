@@ -1,0 +1,2 @@
+zero_policy,k_up,n_trials,n_zero,p_hat,ci_low,ci_high,p_value,reject_h0
+drop,1518,2922,0,0.5195071868583162,0.5012088124533777,0.537766453956945,0.036559985205829294,True
