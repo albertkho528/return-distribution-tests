@@ -1,0 +1,9 @@
+# Changelog
+
+## Unreleased
+
+- Documented project maintenance, verification, and reporting.
+
+## Release process
+
+Prototype. Keep changes under Unreleased. Before a research snapshot, record the exact input dates, package versions, and reproduction instructions and confirm source-data permissions.

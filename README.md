@@ -25,3 +25,7 @@ Testing five foundational assumptions of the coin-flip daily return model on **B
    ```
 
 Module 4 reports KS distances for the fitted distributions. The table's KS p-values are uncalibrated reference values. Module 5 reports the observed share of returns within the configured tolerance of either price limit. The master summary leaves the p-value and rejection decision blank for these two modules.
+
+## Repository maintenance
+
+[Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Rights and licensing](LICENSE)
