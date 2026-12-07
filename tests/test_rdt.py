@@ -9,15 +9,11 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from rdt.clean_ashares import clean_ashares_data
 from rdt.clean_btc import clean_btc_data
 from rdt.config import ProjectConfig
 from rdt.stats_v1 import (
-    annual_binomial_breakdown,
-    build_mixed_cdf,
     compare_cdfs,
     compute_power_curve,
-    count_extreme_arrivals,
     extract_streaks,
     fit_geometric,
     fit_tail_candidates,
@@ -25,25 +21,22 @@ from rdt.stats_v1 import (
     run_exact_binomial,
     test_memoryless_property,
 )
-from rdt.tables import save_table
-from rdt.viz import (
-    plot_m1_power_and_proportions,
-    plot_m2_streak_survival,
-    plot_m3_poisson_arrivals,
-    plot_m4_cdf_and_tails,
-    plot_m5_mixed_cdf,
-)
+from rdt.viz import plot_m4_cdf_and_tails
+from scripts.build_all import run_pipeline
 
 
 class TestRdtPipeline(unittest.TestCase):
     def setUp(self) -> None:
         self.rng = np.random.default_rng(2026)
 
-    def _make_synthetic_btc(self, n_days: int = 800, drift: float = 0.0) -> pd.DataFrame:
+    def _make_synthetic_prices(self, n_days: int, drift: float) -> pd.DataFrame:
         dates = pd.date_range("2020-01-01", periods=n_days + 1, freq="D")
         rets = self.rng.laplace(loc=drift, scale=0.025, size=n_days)
         prices = 10000.0 * np.concatenate([[1.0], np.cumprod(1.0 + np.clip(rets, -0.5, 0.5))])
-        raw = pd.DataFrame({"time": dates.strftime("%Y-%m-%d"), "PriceUSD": prices})
+        return pd.DataFrame({"time": dates.strftime("%Y-%m-%d"), "PriceUSD": prices})
+
+    def _make_synthetic_btc(self, n_days: int = 800, drift: float = 0.0) -> pd.DataFrame:
+        raw = self._make_synthetic_prices(n_days, drift)
         cfg = ProjectConfig(btc_start="2020-01-01", btc_end="2025-12-31")
         df, _ = clean_btc_data(raw, cfg=cfg)
         return df
@@ -94,85 +87,32 @@ class TestRdtPipeline(unittest.TestCase):
             figure = plot_m4_cdf_and_tails(returns, fit_tail_candidates(returns), cfg=cfg)
             self.assertTrue(figure.exists())
 
-    def test_resset_status_and_limit_tolerance(self) -> None:
-        raw = pd.DataFrame(
-            {
-                "Stkcd": ["600000"] * 6,
-                "Date": pd.date_range("2024-01-02", periods=6),
-                "Dret": [0.05, -0.05, 0.098, 0.16, -0.102, -0.16],
-                "Listedstate": ["ST", "*ST", "Norm", "Norm", "Norm", "Norm"],
-                "Lstknm": [None, None, "STale name", None, None, None],
-            }
-        )
-        clean, audit = clean_ashares_data(raw)
-        self.assertEqual(audit["n_st_rows"], 2)
-        self.assertEqual(clean["is_st"].tolist(), [True, True, False, False, False, False])
-        self.assertEqual(clean["limit_state"].tolist(), ["up", "down", "up", "interior", "down", "interior"])
-
-    def test_m5_mixed_cdf_atoms(self) -> None:
-        n = 2000
-        interior = self.rng.normal(0.0, 0.03, size=n)
-        clipped = np.clip(interior, -0.10, 0.10)
-        # Force explicit 5% up-limit and 4% down-limit atoms
-        clipped[:100] = 0.10
-        clipped[100:180] = -0.10
-        raw = pd.DataFrame(
-            {
-                "Stkcd": ["600000"] * 1000 + ["000001"] * 1000,
-                "Date": pd.date_range("2024-01-02", periods=1000, freq="B").tolist() * 2,
-                "Dret": clipped,
-                "Lstknm": ["SampleBank"] * n,
-                "Trdvol": [100000] * n,
-            }
-        )
-        cfg = ProjectConfig(ashares_start="2024-01-01", ashares_end="2028-12-31")
-        clean_df, audit = clean_ashares_data(raw, cfg=cfg)
-        self.assertGreater(audit["n_up_limit_rows"], 0)
-        res, atoms_tbl, grid_df = build_mixed_cdf(clean_df)
-        self.assertIsNone(res.p_value)
-        self.assertIsNone(res.reject_null)
-        self.assertGreater(res.statistic, 0.05)
-        self.assertLess(grid_df["abs_err_mixed"].max(), grid_df["abs_err_normal"].max())
-
-    def test_end_to_end_plots_and_tables(self) -> None:
+    def test_end_to_end_bitcoin_pipeline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = ProjectConfig(root_dir=Path(tmp))
-            btc = self._make_synthetic_btc(n_days=750)
-            m1_res, m1_sum = run_exact_binomial(btc)
-            m1_ann = annual_binomial_breakdown(btc)
-            m1_pow = compute_power_curve(m1_res.sample_size)
-            self.assertTrue(plot_m1_power_and_proportions(m1_pow, m1_ann, m1_res.statistic, cfg=cfg).exists())
+            cfg.btc_raw_path.parent.mkdir()
+            self._make_synthetic_prices(750, drift=0.0).to_csv(cfg.btc_raw_path, index=False)
 
-            up_s = extract_streaks(btc["sign"], 1)
-            dn_s = extract_streaks(btc["sign"], -1)
-            _, up_fit = fit_geometric(up_s)
-            _, dn_fit = fit_geometric(dn_s)
-            self.assertTrue(plot_m2_streak_survival(up_fit, dn_fit, cfg=cfg).exists())
+            summary = run_pipeline(cfg)
 
-            cnt, cut = count_extreme_arrivals(btc, threshold=0.05)
-            _, _, freq_tbl = poisson_dispersion_analysis(cnt, cutoff=cut)
-            self.assertTrue(plot_m3_poisson_arrivals(cnt, freq_tbl, cfg=cfg).exists())
-
-            fits = fit_tail_candidates(btc["ret_simple"])
-            self.assertTrue(plot_m4_cdf_and_tails(btc["ret_simple"], fits, cfg=cfg).exists())
-
-            ashares = pd.DataFrame(
-                {
-                    "stkcd": ["600000"] * 200,
-                    "exchange": ["SSE"] * 200,
-                    "date": pd.date_range("2024-01-02", periods=200, freq="B"),
-                    "ret_simple": np.clip(self.rng.normal(0, 0.04, 200), -0.10, 0.10),
-                    "is_st": [False] * 200,
-                    "limit_pct": [0.10] * 200,
-                    "limit_state": ["interior"] * 180 + ["up"] * 10 + ["down"] * 10,
-                }
+            self.assertEqual(summary["asset"].tolist(), ["BTC"] * 5)
+            self.assertEqual(
+                summary["module"].tolist(),
+                ["M1_Binomial", "M2_Geometric_up", "M2_Geometric_down", "M3_Poisson", "M4_Tails_CDF"],
             )
-            _, _, grid = build_mixed_cdf(ashares)
-            self.assertTrue(plot_m5_mixed_cdf(grid, cfg=cfg).exists())
-
-            csv_p, tex_p = save_table(m1_sum, "v1_m01_test", caption="Test", label="tab:test", cfg=cfg)
-            self.assertTrue(csv_p.exists() and tex_p.exists())
-            latex = tex_p.read_text(encoding="utf-8")
+            self.assertTrue(cfg.btc_clean_path.exists())
+            self.assertEqual(
+                {p.name for p in cfg.output_figures.glob("*.png")},
+                {
+                    "v1_m01_binomial_power.png",
+                    "v1_m02_streak_survival.png",
+                    "v1_m03_poisson_arrivals.png",
+                    "v1_m04_cdf_tails.png",
+                },
+            )
+            csv_path = cfg.output_tables / "v1_master_summary.csv"
+            self.assertEqual(pd.read_csv(csv_path)["module"].tolist(), summary["module"].tolist())
+            latex = (cfg.output_tables / "v1_master_summary.tex").read_text(encoding="utf-8")
             self.assertTrue(latex.startswith(r"\begin{table}"))
             self.assertIn(r"\resizebox{\linewidth}", latex)
 

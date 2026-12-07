@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Focused the analysis and notebooks on Bitcoin daily returns.
 - Documented project maintenance, verification, and reporting.
 
 ## Release process

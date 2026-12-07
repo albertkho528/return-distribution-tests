@@ -1,31 +1,25 @@
-# Is a Daily Return a Coin Flip? (`return-distribution-tests`)
+# Is a Bitcoin Up Day a Coin Flip?
 
-Testing five foundational assumptions of the coin-flip daily return model on **Bitcoin** (Coin Metrics, 2018–2025) and **China Main-Board A-Shares** (RESSET `DRESSTK`, 2024–2025).
+This project examines Bitcoin's daily USD returns from 2018 to 2025 using Coin Metrics data. It asks whether up and down days are equally likely, how long streaks last, how extreme moves are distributed across months, and how well common distributions describe the returns.
 
-- **v1 (Lecture Note 2 — Random Variables, Distributions, and Moments):** Implemented in `src/rdt/stats_v1/` and orchestrated by `notebooks/00_data_prep.ipynb` through `05_limits_mixed_cdf.ipynb`.
-- **v2 (Extended Course Methods):** Reserved in `src/rdt/stats_v2/`, sharing the exact same `data_clean/` schemas, `TestResult` contract, and `viz.py` / `tables.py` exporters.
+## Start with the notebooks
 
-## Quickstart
+| Notebook | Question |
+| --- | --- |
+| [00 · Data preparation](notebooks/00_data_prep.ipynb) | How many daily returns are in the sample? |
+| [01 · Binomial](notebooks/01_direction_binomial.ipynb) | Are up and down days equally likely? |
+| [02 · Geometric](notebooks/02_memory_geometric.ipynb) | Do up and down streaks behave like geometric random variables? |
+| [03 · Poisson](notebooks/03_extremes_poisson.ipynb) | Do monthly counts of extreme days fit a constant-rate Poisson benchmark? |
+| [04 · Distribution fit](notebooks/04_tails_cdf.ipynb) | How closely do Normal, Laplace, and Cauchy models match the observed returns? |
 
-1. From the repository root, install the dependencies:
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
-2. Place your raw datasets (excluded from git by `.gitignore`):
-   - `data_raw/btc.csv` — Coin Metrics community CSV (`time`, `PriceUSD`).
-   - `data_raw/resset/*.csv` — RESSET Daily Merged Stock Data (`DRESSTK`) for Shanghai & Shenzhen main-board A-shares.
-3. Run the full pipeline:
-   ```bash
-   python scripts/build_all.py
-   ```
-   You can also run the script by absolute path from another directory. The runner reads data and writes results relative to the repository root.
-4. To use notebooks or run tests, install the package from the repository root with `python -m pip install -e .` in the same Python environment. Run notebooks `00` through `05` in order, or run the tests (which use synthetic data):
-   ```bash
-   python -m unittest discover -s tests -v
-   ```
+Start with notebook 00. In its output, `BTC Clean Audit` gives the sample size (`n_rows`) and the counts of up, down, and zero-return days. The [results tables](outputs/tables/) and [figures](outputs/figures/) are also available on GitHub. Module 04 compares fitted distributions descriptively. Its KS p-values are uncalibrated reference values, and its master-summary p-value and test decision are blank.
 
-Module 4 reports KS distances for the fitted distributions. The table's KS p-values are uncalibrated reference values. Module 5 reports the observed share of returns within the configured tolerance of either price limit. The master summary leaves the p-value and rejection decision blank for these two modules.
+## Reproduce locally
 
-## Repository maintenance
+1. From the repository root, install the package with `python -m pip install -e .`.
+2. Save the Coin Metrics Bitcoin CSV with `time` and `PriceUSD` columns as `data_raw/btc.csv`.
+3. Open notebooks 00–04 in Jupyter using the same Python environment, or run `python scripts/build_all.py` to generate the tables and figures together.
+
+Run `python -m unittest discover -s tests -v` to check the pipeline with synthetic data.
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Rights and licensing](LICENSE)

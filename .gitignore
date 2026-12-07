@@ -6,11 +6,9 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Raw and cleaned data (Coin Metrics terms & RESSET license)
+# Raw and cleaned data
 data_raw/*
-!data_raw/resset/
-data_raw/resset/*
-!data_raw/resset/.gitkeep
+!data_raw/.gitkeep
 
 data_clean/*
 !data_clean/.gitkeep

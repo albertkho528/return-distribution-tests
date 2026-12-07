@@ -1,4 +1,4 @@
-"""Shared Matplotlib styling and figure generators for Modules 1-5."""
+"""Shared Matplotlib styling and figures for the Bitcoin analyses."""
 
 from __future__ import annotations
 
@@ -186,25 +186,3 @@ def plot_m4_cdf_and_tails(
 
     fig.tight_layout()
     return save_figure(fig, f"{prefix}_m04_cdf_tails.png", cfg=cfg)
-
-
-def plot_m5_mixed_cdf(
-    cdf_grid: pd.DataFrame,
-    limit: float = 0.10,
-    cfg: ProjectConfig = DEFAULT_CONFIG,
-    prefix: str = "v1",
-) -> Path:
-    apply_style()
-    fig, ax = plt.subplots(figsize=(8.2, 4.6))
-    ax.plot(cdf_grid["x"], cdf_grid["empirical_cdf"], color=PALETTE["ink"], lw=2.2, label="Empirical CDF")
-    ax.plot(cdf_grid["x"], cdf_grid["mixed_cdf"], "--", color=PALETTE["cobalt"], lw=1.8, label="Mixed CDF (with +/-10% atoms)")
-    ax.plot(cdf_grid["x"], cdf_grid["continuous_normal_cdf"], ":", color=PALETTE["crimson"], lw=1.8, label="Continuous Normal Baseline")
-    ax.axvline(-limit, color=PALETTE["teal"], ls="-.", lw=1.0, alpha=0.8, label="Price Limits (+/-10%)")
-    ax.axvline(limit, color=PALETTE["teal"], ls="-.", lw=1.0, alpha=0.8)
-    ax.set_title("China Main-Board A-Share Daily Returns: Mixed CDF with Limit Atoms")
-    ax.set_xlabel("Daily Simple Return")
-    ax.set_ylabel("CDF F(r)")
-    ax.legend(loc="upper left")
-
-    fig.tight_layout()
-    return save_figure(fig, f"{prefix}_m05_mixed_cdf.png", cfg=cfg)

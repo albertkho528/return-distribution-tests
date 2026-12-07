@@ -1,7 +1,7 @@
 \begin{table}[!htbp]
 \centering
 \small
-\caption{Master Summary of v1 Coin-Flip Return Distribution Tests}
+\caption{Bitcoin Daily Return Analysis}
 \label{tab:master}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{llllllrrrlrl}
@@ -13,7 +13,6 @@ M2\_Geometric\_up & v1 & BTC & Past days have no memory (Geometric memoryless pr
 M2\_Geometric\_down & v1 & BTC & Past days have no memory (Geometric memoryless property) & Geometric MLE fit \& conditional survival memorylessness check & max\_abs\_surv\_diff & 0.0711 & 0.8182 & 0.0500 & False & 781 & p\_hat=0.5563, mean\_streak=1.798, m\_pairs=9 (Bonferroni-adjusted min p) \\
 M3\_Poisson & v1 & BTC & Extreme days arrive at a constant Poisson rate (mean = variance) & Poisson dispersion index test (mean vs. variance) \& exact PMF comparison & var\_to\_mean\_ratio & 2.8652 & 0.0000 & 0.0500 & True & 96 & cutoff=0.0500, lambda\_hat=3.406, var=9.760, chi2=272.19 \\
 M4\_Tails\_CDF & v1 & BTC & Daily returns have thin (Normal) tails & ECDF vs. Normal, Laplace, and Cauchy CDFs \& tail quantiles & normal\_sup\_cdf\_dist & 0.0922 & NaN & 0.0500 & NaN & 2922 & best\_cdf\_fit=laplace, excess\_kurtosis=8.18; KS p-values are reference only for fitted CDFs \\
-M5\_Mixed\_CDF & v1 & China\_A\_Shares & Daily returns have purely continuous support (no point-mass atoms) & Mixed CDF decomposition with atoms at +/-10\% main-board price limits & total\_atom\_mass & 0.0272 & NaN & 0.0500 & NaN & 1483153 & Descriptive limit-band mass: p\_down=0.7976\%, p\_up=1.9243\%, max\_err\_mixed=0.0050, max\_err\_normal=0.0905 \\
 \bottomrule
 \end{tabular}
 }

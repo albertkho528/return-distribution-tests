@@ -20,22 +20,14 @@ class ProjectConfig:
     root_dir: Path = _default_root()
     btc_start: str = "2018-01-01"
     btc_end: str = "2025-12-31"
-    ashares_start: str = "2024-01-01"
-    ashares_end: str = "2025-12-31"
     alpha: float = 0.05
     extreme_abs_threshold: float = 0.05
     extreme_sigma_k: float = 2.0
     extreme_freq: str = "ME"
-    main_board_limit: float = 0.10
-    limit_tolerance: float = 0.002
 
     @property
     def data_raw(self) -> Path:
         return self.root_dir / "data_raw"
-
-    @property
-    def resset_raw_dir(self) -> Path:
-        return self.data_raw / "resset"
 
     @property
     def btc_raw_path(self) -> Path:
@@ -48,10 +40,6 @@ class ProjectConfig:
     @property
     def btc_clean_path(self) -> Path:
         return self.data_clean / "btc_daily.csv"
-
-    @property
-    def ashares_clean_path(self) -> Path:
-        return self.data_clean / "ashares_daily.csv"
 
     @property
     def output_figures(self) -> Path:

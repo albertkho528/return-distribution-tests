@@ -1,4 +1,4 @@
-"""End-to-end headless runner for data cleaning and Modules 1-5 (v1)."""
+"""Run the four Bitcoin analyses and export their tables and figures."""
 
 from __future__ import annotations
 
@@ -10,18 +10,11 @@ if __name__ == "__main__":
 
 import pandas as pd
 
-from rdt.clean_ashares import clean_ashares_data
 from rdt.clean_btc import clean_btc_data
 from rdt.config import DEFAULT_CONFIG, ProjectConfig
-from rdt.io import (
-    load_btc_raw,
-    load_resset_raw,
-    save_clean_ashares,
-    save_clean_btc,
-)
+from rdt.io import load_btc_raw, save_clean_btc
 from rdt.stats_v1 import (
     annual_binomial_breakdown,
-    build_mixed_cdf,
     compare_cdfs,
     compute_power_curve,
     count_extreme_arrivals,
@@ -38,18 +31,14 @@ from rdt.viz import (
     plot_m2_streak_survival,
     plot_m3_poisson_arrivals,
     plot_m4_cdf_and_tails,
-    plot_m5_mixed_cdf,
 )
 
 
 def run_pipeline(cfg: ProjectConfig = DEFAULT_CONFIG) -> pd.DataFrame:
-    # Step 0: Clean raw datasets
+    # Step 0: Prepare Bitcoin daily returns
     btc_raw = load_btc_raw(cfg=cfg)
-    ashares_raw = load_resset_raw(cfg=cfg)
     btc_df, btc_audit = clean_btc_data(btc_raw, cfg=cfg)
-    ashares_df, ashares_audit = clean_ashares_data(ashares_raw, cfg=cfg)
     save_clean_btc(btc_df, cfg=cfg)
-    save_clean_ashares(ashares_df, cfg=cfg)
 
     results = []
 
@@ -89,16 +78,9 @@ def run_pipeline(cfg: ProjectConfig = DEFAULT_CONFIG) -> pd.DataFrame:
     plot_m4_cdf_and_tails(btc_df["ret_simple"], fits=fits, cfg=cfg)
     results.append(m4_res)
 
-    # Module 5: Mixed CDF with atoms at China A-share price limits
-    m5_res, m5_atoms, m5_grid = build_mixed_cdf(ashares_df, limit=cfg.main_board_limit, exclude_st=True, alpha=cfg.alpha)
-    save_table(m5_atoms, "v1_m05_limit_atoms", caption="Module 5: China Main-Board A-Share Price-Limit Atom Masses", label="tab:m5", cfg=cfg)
-    plot_m5_mixed_cdf(m5_grid, limit=cfg.main_board_limit, cfg=cfg)
-    results.append(m5_res)
-
     master = pd.DataFrame([r.to_dict() for r in results])
-    save_table(master, "v1_master_summary", caption="Master Summary of v1 Coin-Flip Return Distribution Tests", label="tab:master", cfg=cfg)
+    save_table(master, "v1_master_summary", caption="Bitcoin Daily Return Analysis", label="tab:master", cfg=cfg)
     print("BTC audit:", btc_audit)
-    print("A-shares audit:", ashares_audit)
     return master
 
 
