@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this project, cite it and record the release tag or commit you inspected."
+title: "Return Distribution Tests: Is a Bitcoin Up Day a Coin Flip?"
+type: software
+authors:
+  - family-names: Kho
+    given-names: Albert
+repository-code: "https://github.com/albertkho528/return-distribution-tests"

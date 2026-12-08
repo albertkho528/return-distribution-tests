@@ -1,11 +1,16 @@
 # Contributing to Return Distribution Tests
 
-Describe the change and its expected behavior in a pull request. For larger changes, discuss the approach in an issue first.
+Use an issue to propose a change to a hypothesis, sample definition, or inference method before opening a pull request. For a documentation fix or a small bug, go straight to a pull request.
 
 ## Verify your change
 
-Create a Python environment, run `python -m pip install -r requirements.txt`, `python -m pip install -e .`, and `python -m unittest discover -s tests -v`.
+From a Python 3.10+ virtual environment:
 
-Record the hypothesis, sample window, filtering, inference method, and changed output for research edits. Use synthetic fixtures in tests. Keep raw and cleaned datasets out of Git.
+```sh
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
 
-Include the commands run and any checks that still need a reviewer. Use redacted fixtures in examples and screenshots.
+The tests use synthetic data; leave raw and cleaned market data out of Git. If the analysis changes, run `python scripts/build_all.py` with your own copy of the Coin Metrics CSV and report the before-and-after outputs. If you cannot run it, say which result is still unchecked.
+
+For a research change, record the hypothesis and alternative, sample dates and filters, treatment of zero returns and missing data, test direction and assumptions, and the output tables affected. Separate formal tests from descriptive fit comparisons. Explain changes to numerical results rather than just replacing the output files.

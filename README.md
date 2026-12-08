@@ -20,6 +20,8 @@ Start with notebook 00. In its output, `BTC Clean Audit` gives the sample size (
 2. Save the Coin Metrics Bitcoin CSV with `time` and `PriceUSD` columns as `data_raw/btc.csv`.
 3. Open notebooks 00–04 in Jupyter using the same Python environment, or run `python scripts/build_all.py` to generate the tables and figures together.
 
-Run `python -m unittest discover -s tests -v` to check the pipeline with synthetic data.
+Run `python -m unittest discover -s tests -v` to check the pipeline with synthetic data. The tests do not require a market-data download.
+
+For the headline results, see the [master summary](outputs/tables/v1_master_summary.csv). To cite the project, use the metadata in [`CITATION.cff`](CITATION.cff) and include the exact commit or release tag you used.
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Rights and licensing](LICENSE)
