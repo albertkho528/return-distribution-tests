@@ -22,6 +22,8 @@ Start with notebook 00. In its output, `BTC Clean Audit` gives the sample size (
 
 Run `python -m unittest discover -s tests -v` to check the pipeline with synthetic data. The tests do not require a market-data download.
 
+For the locked snapshot environment used in CI, see [the contributor guide](CONTRIBUTING.md#reproduce-with-the-locked-environment). The default install above remains available on Windows and other supported environments.
+
 For the headline results, see the [master summary](outputs/tables/v1_master_summary.csv). To cite the project, use the metadata in [`CITATION.cff`](CITATION.cff) and include the exact commit or release tag you used.
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Rights and licensing](LICENSE)
