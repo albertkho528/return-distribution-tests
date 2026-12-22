@@ -1,19 +1,22 @@
-# Contributing to Return Distribution Tests
+# Contributing
 
-Use an issue to propose a change to a hypothesis, sample definition, or inference method before opening a pull request. For a documentation fix or a small bug, go straight to a pull request.
+Use an issue to propose a change to a hypothesis, sample definition or inference method. For a documentation fix or a small bug, go straight to a pull request.
 
-## Verify your change
+## Verify a change
 
-From a Python 3.10+ virtual environment:
+Use a Python 3.10+ virtual environment at the repository root.
 
 ```sh
 python -m pip install -e .
 python -m unittest discover -s tests -v
+python scripts/build_all.py --offline
 ```
 
-The tests use synthetic data; leave raw and cleaned market data out of Git. If the analysis changes, run `python scripts/build_all.py` with your own copy of the Coin Metrics CSV and report the before-and-after outputs. If you cannot run it, say which result is still unchecked.
+The tests use synthetic price histories and committed annual aggregates. They check the three published results, compare the formulas with SciPy on individual returns, exercise both build modes and run the code cells in each notebook. Each notebook must work independently from the repository root. Keep its saved output current.
 
-For a research change, record the hypothesis and alternative, sample dates and filters, treatment of zero returns and missing data, test direction and assumptions, and the output tables affected. Separate formal tests from descriptive fit comparisons. Explain changes to numerical results rather than just replacing the output files.
+The offline path checks inference from counts, sums and sums of squares. To verify the input prices and calendar as well, place the Coin Metrics CSV at `data_raw/btc.csv` and run `python scripts/build_all.py`. Check all three figures, compare the tables and record the sample, input source and numerical changes. Keep raw prices and daily data out of Git.
+
+The printable tables in `outputs/tables` use the LaTeX packages `booktabs` and `graphicx`. The CSV versions retain the numerical details and full precision.
 
 ## Reproduce with the locked environment
 
@@ -26,4 +29,4 @@ python -m pip check
 python -m unittest discover -s tests -v
 ```
 
-CI runs this locked install and the synthetic checks. To validate a dependency refresh, also run the full analysis against your local CSV, record its input hash, compare the tables and test decisions with the prior snapshot, and check rendered figures. A byte difference in figures or the last floating-point digits can occur without a change to the analysis. Keep changes to inputs, generated results and inference separate from dependency maintenance.
+CI runs this locked install and the full test suite. To validate a dependency refresh, also run the full analysis against your local CSV, record its input hash, compare the tables and test decisions with the prior snapshot, and check rendered figures. A byte difference in figures or the last floating-point digits can occur without a change to the analysis. Keep changes to inputs, generated results and inference separate from dependency maintenance.

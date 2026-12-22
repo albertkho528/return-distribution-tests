@@ -25,7 +25,7 @@ def load_btc_raw(path: Path | None = None, cfg: ProjectConfig = DEFAULT_CONFIG) 
             f"Raw Bitcoin CSV not found at {target}. Download Coin Metrics btc.csv "
             "and place it in data_raw/btc.csv."
         )
-    return pd.read_csv(target)
+    return pd.read_csv(target, float_precision="round_trip", low_memory=False)
 
 
 def save_clean_btc(df: pd.DataFrame, path: Path | None = None, cfg: ProjectConfig = DEFAULT_CONFIG) -> Path:
@@ -55,5 +55,5 @@ def validate_clean_btc(df: pd.DataFrame) -> None:
         raise ValueError("Clean BTC DataFrame contains NaN returns.")
     if (df["price_usd"] <= 0).any():
         raise ValueError("Clean BTC DataFrame contains non-positive prices.")
-    if not df["date"].is_monotonic_increasing:
+    if not df["date"].is_monotonic_increasing or df["date"].duplicated().any():
         raise ValueError("Clean BTC dates must be strictly sorted ascending.")

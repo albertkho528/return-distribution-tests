@@ -1,6 +1,6 @@
-"""Return Distribution Tests (rdt) package."""
+"""Three questions about Bitcoin's daily returns."""
 
-from .config import ProjectConfig, DEFAULT_CONFIG
-from .contracts import TestResult
+from .config import DEFAULT_CONFIG, ProjectConfig
+from .analysis import analyze, annual_totals
 
-__all__ = ["ProjectConfig", "DEFAULT_CONFIG", "TestResult"]
+__all__ = ["DEFAULT_CONFIG", "ProjectConfig", "analyze", "annual_totals"]

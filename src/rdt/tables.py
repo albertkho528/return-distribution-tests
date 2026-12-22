@@ -15,16 +15,19 @@ def save_table(
     label: str = "",
     float_format: str = "%.4f",
     cfg: ProjectConfig = DEFAULT_CONFIG,
+    print_view: pd.DataFrame | None = None,
 ) -> tuple[Path, Path]:
     """Save a DataFrame as both CSV and booktabs-formatted LaTeX under outputs/tables/."""
     cfg.output_tables.mkdir(parents=True, exist_ok=True)
     csv_path = cfg.output_tables / f"{stem}.csv"
     tex_path = cfg.output_tables / f"{stem}.tex"
 
-    df.to_csv(csv_path, index=False)
+    df.to_csv(csv_path, index=False, lineterminator="\n")
 
-    latex_body = df.to_latex(
+    view = df if print_view is None else print_view
+    latex_body = view.to_latex(
         index=False,
+        na_rep="--",
         float_format=lambda x: float_format % x,
         escape=True,
     )

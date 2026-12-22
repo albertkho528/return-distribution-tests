@@ -21,9 +21,6 @@ class ProjectConfig:
     btc_start: str = "2018-01-01"
     btc_end: str = "2025-12-31"
     alpha: float = 0.05
-    extreme_abs_threshold: float = 0.05
-    extreme_sigma_k: float = 2.0
-    extreme_freq: str = "ME"
 
     @property
     def data_raw(self) -> Path:

@@ -1,7 +1,6 @@
-"""Run the four Bitcoin analyses and export their tables and figures."""
+"""Build tables and figures from prices or the published annual totals."""
 
-from __future__ import annotations
-
+import argparse
 from pathlib import Path
 import sys
 
@@ -10,80 +9,47 @@ if __name__ == "__main__":
 
 import pandas as pd
 
+from rdt import DEFAULT_CONFIG, ProjectConfig, analyze, annual_totals
 from rdt.clean_btc import clean_btc_data
-from rdt.config import DEFAULT_CONFIG, ProjectConfig
 from rdt.io import load_btc_raw, save_clean_btc
-from rdt.stats_v1 import (
-    annual_binomial_breakdown,
-    compare_cdfs,
-    compute_power_curve,
-    count_extreme_arrivals,
-    extract_streaks,
-    fit_geometric,
-    fit_tail_candidates,
-    poisson_dispersion_analysis,
-    run_exact_binomial,
-    test_memoryless_property,
-)
 from rdt.tables import save_table
-from rdt.viz import (
-    plot_m1_power_and_proportions,
-    plot_m2_streak_survival,
-    plot_m3_poisson_arrivals,
-    plot_m4_cdf_and_tails,
-)
+from rdt.viz import plot_results
 
 
-def run_pipeline(cfg: ProjectConfig = DEFAULT_CONFIG) -> pd.DataFrame:
-    # Step 0: Prepare Bitcoin daily returns
-    btc_raw = load_btc_raw(cfg=cfg)
-    btc_df, btc_audit = clean_btc_data(btc_raw, cfg=cfg)
-    save_clean_btc(btc_df, cfg=cfg)
+def run_pipeline(cfg: ProjectConfig = DEFAULT_CONFIG, *, source=None, offline=False):
+    if offline and source is not None:
+        raise ValueError("Choose an input CSV or offline mode.")
+    if offline:
+        annual = pd.read_csv(cfg.output_tables / "annual.csv", float_precision="round_trip")
+    else:
+        daily, audit = clean_btc_data(load_btc_raw(source, cfg), cfg)
+        annual = annual_totals(daily)
 
-    results = []
-
-    # Module 1: Binomial exact test & power
-    m1_res, m1_summary = run_exact_binomial(btc_df, alpha=cfg.alpha, zero_policy="drop")
-    m1_annual = annual_binomial_breakdown(btc_df, alpha=cfg.alpha, zero_policy="drop")
-    m1_power = compute_power_curve(n=m1_res.sample_size, alpha=cfg.alpha)
-    save_table(m1_summary, "v1_m01_binomial_summary", caption="Module 1: Exact Binomial Test (BTC)", label="tab:m1", cfg=cfg)
-    save_table(m1_annual, "v1_m01_binomial_annual", caption="Module 1: Annual Up-Day Proportions (BTC)", label="tab:m1_annual", cfg=cfg)
-    plot_m1_power_and_proportions(m1_power, m1_annual, m1_res.statistic, cfg=cfg)
-    results.append(m1_res)
-
-    # Module 2: Geometric & memorylessness
-    up_streaks = extract_streaks(btc_df["sign"], target=1)
-    down_streaks = extract_streaks(btc_df["sign"], target=-1)
-    _, up_fit_df = fit_geometric(up_streaks)
-    _, down_fit_df = fit_geometric(down_streaks)
-    m2_up_res, m2_up_tbl = test_memoryless_property(up_streaks, direction_label="up", alpha=cfg.alpha)
-    m2_dn_res, m2_dn_tbl = test_memoryless_property(down_streaks, direction_label="down", alpha=cfg.alpha)
-    save_table(pd.concat([m2_up_tbl, m2_dn_tbl], ignore_index=True), "v1_m02_memoryless_table", caption="Module 2: Geometric Memoryless Property (BTC)", label="tab:m2", cfg=cfg)
-    plot_m2_streak_survival(up_fit_df, down_fit_df, cfg=cfg)
-    results.extend([m2_up_res, m2_dn_res])
-
-    # Module 3: Poisson arrival & dispersion
-    counts_df, cutoff = count_extreme_arrivals(btc_df, threshold=cfg.extreme_abs_threshold, freq=cfg.extreme_freq)
-    m3_res, m3_summary, m3_freq = poisson_dispersion_analysis(counts_df, cutoff=cutoff, alpha=cfg.alpha)
-    save_table(m3_summary, "v1_m03_poisson_dispersion", caption="Module 3: Poisson Dispersion Test (BTC)", label="tab:m3", cfg=cfg)
-    save_table(m3_freq, "v1_m03_poisson_frequencies", caption="Module 3: Observed vs. Poisson Frequencies (BTC)", label="tab:m3_freq", cfg=cfg)
-    plot_m3_poisson_arrivals(counts_df, m3_freq, cfg=cfg)
-    results.append(m3_res)
-
-    # Module 4: Normal vs. Laplace vs. Cauchy CDFs
-    fits = fit_tail_candidates(btc_df["ret_simple"])
-    m4_res, m4_fits, m4_quantiles = compare_cdfs(btc_df["ret_simple"], fits=fits, alpha=cfg.alpha)
-    save_table(m4_fits, "v1_m04_cdf_fits", caption="Module 4: Candidate Distribution CDF Fits (BTC)", label="tab:m4_fits", cfg=cfg)
-    save_table(m4_quantiles, "v1_m04_tail_quantiles", caption="Module 4: Empirical vs. Theoretical Tail Quantiles (BTC)", label="tab:m4_q", cfg=cfg)
-    plot_m4_cdf_and_tails(btc_df["ret_simple"], fits=fits, cfg=cfg)
-    results.append(m4_res)
-
-    master = pd.DataFrame([r.to_dict() for r in results])
-    save_table(master, "v1_master_summary", caption="Bitcoin Daily Return Analysis", label="tab:master", cfg=cfg)
-    print("BTC audit:", btc_audit)
-    return master
+    results, steps = analyze(annual, cfg.alpha)
+    if not offline:
+        save_clean_btc(daily, cfg=cfg)
+        print(audit)
+        printable = annual[["year", "up", "down", "flat", "gain_sum", "loss_sum"]].copy()
+        printable.columns = ["Year", "Up", "Down", "Flat", "Sum of gains", "Sum of loss sizes"]
+        save_table(annual, "annual", "Daily return totals by calendar year", cfg=cfg,
+                   print_view=printable)
+    steps_view = pd.DataFrame({"Quantity": list(steps), "Value": list(steps.values())})
+    save_table(pd.DataFrame([steps]), "calculations", cfg=cfg, print_view=steps_view,
+               float_format="%.6f")
+    summary = results[["test", "estimate", "unit", "p_value", "reject_null"]].copy()
+    summary.columns = ["Test", "Estimate", "Unit", "Two-sided p", "Reject null"]
+    summary["Reject null"] = summary["Reject null"].map({True: "Yes", False: "No"})
+    save_table(results, "results", "Two-sided tests of daily Bitcoin returns",
+               float_format="%.6f", cfg=cfg, print_view=summary)
+    plot_results(results, steps, cfg.output_figures)
+    return results
 
 
 if __name__ == "__main__":
-    summary_df = run_pipeline()
-    print(summary_df[["module", "asset", "statistic_name", "statistic", "p_value", "reject_null"]].to_string(index=False))
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--offline", action="store_true", help="Use outputs/tables/annual.csv")
+    mode.add_argument("--input", type=Path, help="Coin Metrics CSV (default data_raw/btc.csv)")
+    args = parser.parse_args()
+    result = run_pipeline(source=args.input, offline=args.offline)
+    print(result[["test", "estimate", "unit", "p_value", "reject_null"]].to_string(index=False))

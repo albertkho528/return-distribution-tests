@@ -1,121 +1,127 @@
-"""Unit and end-to-end synthetic-data tests for rdt (requires no raw data)."""
+"""Small synthetic cases, independent SciPy checks and the published snapshot."""
 
-from __future__ import annotations
-
-from pathlib import Path
+import contextlib
+import io
+import json
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
+from rdt import ProjectConfig, analyze, annual_totals
 from rdt.clean_btc import clean_btc_data
-from rdt.config import ProjectConfig
-from rdt.stats_v1 import (
-    compare_cdfs,
-    compute_power_curve,
-    extract_streaks,
-    fit_geometric,
-    fit_tail_candidates,
-    poisson_dispersion_analysis,
-    run_exact_binomial,
-    test_memoryless_property,
-)
-from rdt.viz import plot_m4_cdf_and_tails
 from scripts.build_all import run_pipeline
 
+ROOT = Path(__file__).resolve().parents[1]
 
-class TestRdtPipeline(unittest.TestCase):
-    def setUp(self) -> None:
-        self.rng = np.random.default_rng(2026)
 
-    def _make_synthetic_prices(self, n_days: int, drift: float) -> pd.DataFrame:
-        dates = pd.date_range("2020-01-01", periods=n_days + 1, freq="D")
-        rets = self.rng.laplace(loc=drift, scale=0.025, size=n_days)
-        prices = 10000.0 * np.concatenate([[1.0], np.cumprod(1.0 + np.clip(rets, -0.5, 0.5))])
-        return pd.DataFrame({"time": dates.strftime("%Y-%m-%d"), "PriceUSD": prices})
+def sample(percent):
+    return pd.DataFrame({"date": pd.date_range("2023-12-29", periods=len(percent)),
+                         "ret_simple": np.array(percent) / 100})
 
-    def _make_synthetic_btc(self, n_days: int = 800, drift: float = 0.0) -> pd.DataFrame:
-        raw = self._make_synthetic_prices(n_days, drift)
-        cfg = ProjectConfig(btc_start="2020-01-01", btc_end="2025-12-31")
-        df, _ = clean_btc_data(raw, cfg=cfg)
-        return df
 
-    def test_m1_binomial_and_power(self) -> None:
-        df_fair = self._make_synthetic_btc(n_days=1000, drift=0.0)
-        res, summary = run_exact_binomial(df_fair)
-        self.assertEqual(res.module, "M1_Binomial")
-        self.assertFalse(summary.empty)
-        power_df = compute_power_curve(n=1000)
-        p_at_half = power_df.loc[np.isclose(power_df["p_alt"], 0.5), "power"].iloc[0]
-        p_at_edge = power_df.loc[np.isclose(power_df["p_alt"], 0.6), "power"].iloc[0]
-        self.assertLessEqual(p_at_half, 0.05)
-        self.assertGreater(p_at_edge, 0.99)
+class TestSample(unittest.TestCase):
+    def setUp(self):
+        self.cfg = ProjectConfig(btc_start="2020-01-01", btc_end="2020-01-03")
+        self.raw = pd.DataFrame({"time": pd.date_range("2019-12-31", periods=4),
+                                 "PriceUSD": [100, 110, 99, 99]})
 
-    def test_m2_geometric_memoryless(self) -> None:
-        df = self._make_synthetic_btc(n_days=1200)
-        streaks = extract_streaks(df["sign"], target=1)
-        p_hat, fit_df = fit_geometric(streaks)
-        self.assertTrue(0.2 < p_hat < 0.8)
-        res, tbl = test_memoryless_property(streaks, "up")
-        self.assertEqual(len(tbl), 9)
-        self.assertIsNotNone(res.p_value)
+    def test_first_day_and_zeros(self):
+        d, audit = clean_btc_data(self.raw.iloc[::-1], self.cfg)
+        np.testing.assert_allclose(d.ret_simple, [.1, -.1, 0])
+        self.assertEqual(audit["n_zero_days"], 1)
+        self.assertEqual(audit["n_rows"], 3)
 
-    def test_m3_poisson_dispersion(self) -> None:
-        # Overdispersed counts should reject Poisson mean == variance
-        dates = pd.date_range("2020-01-31", periods=48, freq=pd.offsets.MonthEnd())
-        overdisp = np.array([0, 0, 1, 0, 9, 12, 0, 1] * 6)
-        counts_df = pd.DataFrame({"date": dates, "extreme_count": overdisp, "days_in_period": 30})
-        res, summary, freq_tbl = poisson_dispersion_analysis(counts_df, cutoff=0.05)
-        self.assertTrue(res.reject_null)
-        self.assertGreater(res.statistic, 2.0)
-        self.assertFalse(freq_tbl.empty)
+    def test_missing_start_interior_or_end(self):
+        for i in [0, 2, 3]:
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                clean_btc_data(self.raw.drop(i), self.cfg)
 
-    def test_m4_tails_laplace_beats_normal(self) -> None:
-        x = self.rng.laplace(loc=0.0, scale=0.03, size=2500)
-        fits = fit_tail_candidates(x)
-        res, fit_tbl, q_tbl = compare_cdfs(x, fits=fits)
-        self.assertEqual(fit_tbl.iloc[0]["distribution"], "laplace")
-        np.testing.assert_allclose(fit_tbl["sup_cdf_distance"], fit_tbl["ks_statistic"])
-        self.assertIsNone(res.p_value)
-        self.assertEqual(len(q_tbl), 9)
+    def test_duplicate_and_bad_prices(self):
+        with self.assertRaises(ValueError):
+            clean_btc_data(pd.concat([self.raw, self.raw.iloc[[1]]]), self.cfg)
+        for value in [np.inf, -2, 0, np.nan]:
+            raw = self.raw.astype({"PriceUSD": float})
+            raw.loc[1, "PriceUSD"] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                clean_btc_data(raw, self.cfg)
 
-    def test_m4_plot_without_positive_returns(self) -> None:
-        returns = np.linspace(-0.05, -0.01, 50)
+
+class TestInference(unittest.TestCase):
+    def test_against_day_level_scipy(self):
+        r = np.array([.3, 2, -7, 8, 0, -2, 3, 0, -1, 1])
+        res, s = analyze(annual_totals(sample(r)))
+        self.assertEqual(list(res.n), [8, 8, 10])
+        self.assertEqual((s["up"], s["down"], s["flat"]), (5, 3, 2))
+        self.assertAlmostEqual(res.p_value[0], stats.binomtest(5, 8).pvalue)
+        welch = stats.ttest_ind(r[r > 0], -r[r < 0], equal_var=False)
+        mean = stats.ttest_1samp(r, 0)
+        for i, reference in [(1, welch), (2, mean)]:
+            self.assertAlmostEqual(res.statistic[i], reference.statistic)
+            self.assertAlmostEqual(res.df[i], reference.df)
+            self.assertAlmostEqual(res.p_value[i], reference.pvalue)
+            ci = reference.confidence_interval()
+            self.assertAlmostEqual(res.ci_low[i], ci.low)
+            self.assertAlmostEqual(res.ci_high[i], ci.high)
+        self.assertAlmostEqual(s["gain_contribution"] + s["loss_contribution"], r.mean())
+        self.assertAlmostEqual(s["sd"], r.std(ddof=1))
+
+    def test_toy_example(self):
+        res, _ = analyze(annual_totals(sample([1, 2, -6, 1, -3])))
+        self.assertAlmostEqual(res.estimate[0], .6)
+        self.assertAlmostEqual(res.estimate[2], -1)
+
+    def test_invalid_or_degenerate(self):
+        for values in [[0, 0], [1, -1, -2], [2, 2, -1, -1], [np.nan, 1, -2, 4, -3]]:
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                analyze(annual_totals(sample(values)))
+        with self.assertRaises(ValueError):
+            analyze(annual_totals(sample([1, 2, -3, -4])), alpha=0)
+
+    def test_published_results(self):
+        folder = ROOT / "outputs" / "tables"
+        annual = pd.read_csv(folder / "annual.csv")
+        res, steps = analyze(annual)
+        self.assertEqual((steps["up"], steps["down"], steps["flat"]), (1518, 1404, 0))
+        np.testing.assert_allclose(res.p_value, [.0365599852, .4828361350, .0536335739])
+        self.assertEqual(list(res.reject_null), [True, False, False])
+        self.assertLess(res.ci_low[2], 0)
+        self.assertGreater(res.ci_high[2], 0)
+        pd.testing.assert_frame_equal(res, pd.read_csv(folder / "results.csv"), check_exact=False)
+        pd.testing.assert_frame_equal(pd.DataFrame([steps]), pd.read_csv(folder / "calculations.csv"),
+                                      check_exact=False)
+
+
+class TestReproduction(unittest.TestCase):
+    def test_both_build_modes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = ProjectConfig(root_dir=Path(tmp))
-            figure = plot_m4_cdf_and_tails(returns, fit_tail_candidates(returns), cfg=cfg)
-            self.assertTrue(figure.exists())
+            cfg = ProjectConfig(Path(tmp), "2020-01-01", "2020-01-06")
+            cfg.data_raw.mkdir()
+            raw = pd.DataFrame({"time": pd.date_range("2019-12-31", periods=7),
+                                "PriceUSD": [100, 105, 103, 95, 95, 101, 102]})
+            raw.to_csv(cfg.btc_raw_path, index=False)
+            first = run_pipeline(cfg)
+            cfg.btc_raw_path.unlink()
+            cfg.btc_clean_path.unlink()
+            second = run_pipeline(cfg, offline=True)
+            pd.testing.assert_frame_equal(first, second)
+            self.assertEqual(len(list(cfg.output_figures.glob("*.png"))), 3)
+            for stem in ["annual", "calculations", "results"]:
+                for ext in ["tex", "csv"]:
+                    self.assertGreater((cfg.output_tables / f"{stem}.{ext}").stat().st_size, 50)
 
-    def test_end_to_end_bitcoin_pipeline(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            cfg = ProjectConfig(root_dir=Path(tmp))
-            cfg.btc_raw_path.parent.mkdir()
-            self._make_synthetic_prices(750, drift=0.0).to_csv(cfg.btc_raw_path, index=False)
-
-            summary = run_pipeline(cfg)
-
-            self.assertEqual(summary["asset"].tolist(), ["BTC"] * 5)
-            self.assertEqual(
-                summary["module"].tolist(),
-                ["M1_Binomial", "M2_Geometric_up", "M2_Geometric_down", "M3_Poisson", "M4_Tails_CDF"],
-            )
-            self.assertTrue(cfg.btc_clean_path.exists())
-            self.assertEqual(
-                {p.name for p in cfg.output_figures.glob("*.png")},
-                {
-                    "v1_m01_binomial_power.png",
-                    "v1_m02_streak_survival.png",
-                    "v1_m03_poisson_arrivals.png",
-                    "v1_m04_cdf_tails.png",
-                },
-            )
-            csv_path = cfg.output_tables / "v1_master_summary.csv"
-            self.assertEqual(pd.read_csv(csv_path)["module"].tolist(), summary["module"].tolist())
-            latex = (cfg.output_tables / "v1_master_summary.tex").read_text(encoding="utf-8")
-            self.assertTrue(latex.startswith(r"\begin{table}"))
-            self.assertIn(r"\resizebox{\linewidth}", latex)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_notebook_examples(self):
+        paths = sorted((ROOT / "notebooks").glob("*.ipynb"))
+        self.assertEqual(len(paths), 4)
+        for path in paths:
+            env = {}
+            for cell in json.loads(path.read_text(encoding="utf-8"))["cells"]:
+                if cell["cell_type"] == "code":
+                    stream = io.StringIO()
+                    with contextlib.redirect_stdout(stream):
+                        exec(compile("".join(cell["source"]), path.name, "exec"), env)
+                    saved = "".join("".join(out["text"]) for out in cell["outputs"])
+                    self.assertEqual(stream.getvalue().split(), saved.split(), path.name)
